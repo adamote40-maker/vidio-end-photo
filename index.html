@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Photo + Video Mix & Isolate - ASCII Lines</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    background-color: #050507;
+    color: #d4d4dc;
+    font-family: 'Courier New', Courier, monospace;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    gap: 8px;
+    padding: 8px;
+  }
+  .controls {
+    width: 100%;
+    max-width: 920px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    align-items: center;
+    background: #09090e;
+    border: 1px solid #1c1c28;
+    padding: 6px 10px;
+    border-radius: 5px;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  .btn, select.sel {
+    background: #161622;
+    color: #f4f4fc;
+    border: 1px solid #2d2d42;
+    padding: 5px 9px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    white-space: nowrap;
+    outline: none;
+  }
+  .btn:hover, select.sel:hover {
+    background: #242438;
+  }
+  .btn.accent {
+    border-color: #6b46c1;
+    background: #1e1633;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: #b4b4cc;
+    font-size: 10px;
+  }
+  .slider-wrap input[type="range"] {
+    width: 78px;
+    accent-color: #9f7aea;
+    cursor: pointer;
+  }
+  .status-text {
+    flex: 1;
+    min-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #9696b0;
+  }
+  .container {
+    width: 100%;
+    max-width: 920px;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: #07070a;
+    border: 1px solid #1a1a24;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
+  }
+  .canvas-wrapper {
+    position: relative;
+    width: 100%;
+    flex: 1.45;
+    min-height: 0;
+    background: #050508;
+    overflow: hidden;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .hud-top, .hud-bottom {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    color: rgba(235, 235, 245, 0.9);
+    pointer-events: none;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.95);
+  }
+  .hud-top { top: 14px; }
+  .hud-bottom { bottom: 12px; }
+  .code-panel {
+    flex: 0.55;
+    min-height: 115px;
+    background: #08080c;
+    border-top: 1px solid #181822;
+    padding: 10px 12px;
+    font-size: 10px;
+    line-height: 1.48;
+    overflow: hidden;
+    user-select: none;
+  }
+  .code-header {
+    color: #7e7e96;
+    margin-bottom: 6px;
+    font-size: 10px;
+  }
+  .code-line {
+    display: flex;
+    white-space: pre;
+    padding: 0 4px;
+    border-radius: 2px;
+  }
+  .code-line.active {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .ln {
+    width: 28px;
+    color: #555568;
+    flex-shrink: 0;
+  }
+  .code-line.active .ln {
+    color: #ffffff;
+    font-weight: bold;
+  }
+  .c-comment { color: #686a7c; }
+  .c-var { color: #c9cbe0; }
+  .c-const { color: #e2a4ff; }
+  .c-num { color: #ff9e64; }
+  .c-fn { color: #7aa2f7; }
+</style>
+</head>
+<body>
+
+<div class="controls">
+  <label class="btn accent" for="imgFile">Photo</label>
+  <input type="file" id="imgFile" accept="image/*" style="display:none">
+
+  <label class="btn" for="vidFile">Video</label>
+  <input type="file" id="vidFile" accept="video/*" style="display:none">
+
+  <button class="btn" id="vidPlayBtn" disabled>Play Vid</button>
+
+  <select class="sel" id="isolateMode" title="عزل العنصر">
+    <option value="mix">Mix (Photo + Video)</option>
+    <option value="bright">Isolate Bright / Subject</option>
+    <option value="dark">Isolate Dark / Shadow</option>
+    <option value="red">Isolate Red / Warm</option>
+  </select>
+
+  <div class="slider-wrap">
+    <span>Isolate</span>
+    <input type="range" id="threshSlider" min="0" max="100" value="42">
+  </div>
+
+  <span class="status-text" id="statusText">ميكس صورة وفيديو + عزل اللي بغيتي</span>
+</div>
+
+<div class="container">
+  <div class="canvas-wrapper">
+    <canvas id="artCanvas"></canvas>
+    <div class="hud-top">
+      <span id="modeHud">mix: photo + video</span>
+      <span>ascii.in.motion</span>
+    </div>
+    <div class="hud-bottom">
+      <span>lines 92 &nbsp;&nbsp;&nbsp; isolate &amp; mix</span>
+      <span id="fpsHud">live</span>
+    </div>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">mix_isolate_lines.py</div>
+    <div id="codeLines"></div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('artCanvas');
+const ctx = canvas.getContext('2d', { alpha: false });
+const codeContainer = document.getElementById('codeLines');
+const imgFileInput = document.getElementById('imgFile');
+const vidFileInput = document.getElementById('vidFile');
+const vidPlayBtn = document.getElementById('vidPlayBtn');
+const isolateModeSel = document.getElementById('isolateMode');
+const threshSlider = document.getElementById('threshSlider');
+const statusText = document.getElementById('statusText');
+const modeHud = document.getElementById('modeHud');
+const fpsHud = document.getElementById('fpsHud');
+
+const CODE_SNIPPET = [
+  { n: 126, html: '<span class="c-var">lum</span> = <span class="c-num">0.299</span>*R + <span class="c-num">0.587</span>*G + <span class="c-num">0.114</span>*B' },
+  { n: 127, html: '<span class="c-var">mask</span> = <span class="c-fn">isolate_layer</span>(R, G, B, lum, <span class="c-var">mode</span>, <span class="c-var">thresh</span>)', active: true },
+  { n: 128, html: '<span class="c-comment"># blend static photo &amp; live video frames into diagonal ASCII ridges</span>' },
+  { n: 129, html: '<span class="c-var">x_pos</span> = base_x + y * slope + (lum - <span class="c-num">0.44</span>) * <span class="c-num">11.0</span>' },
+  { n: 130, html: '<span class="c-var">glyph</span> = <span class="c-const">GLYPHS</span>[<span class="c-fn">int</span>(lum * (<span class="c-fn">len</span>(<span class="c-const">GLYPHS</span>) - <span class="c-num">1</span>))]' },
+  { n: 131, html: '<span class="c-fn">draw_isolated</span>(x_pos, y, glyph, (R, G, B) * mask)' }
+];
+
+codeContainer.innerHTML = CODE_SNIPPET.map(row => `
+  <div class="code-line ${row.active ? 'active' : ''}">
+    <span class="ln">${row.active ? '&gt; ' + row.n : row.n}</span>
+    <span>${row.html}</span>
+  </div>
+`).join('');
+
+const SAMPLE_SIZE = 260;
+
+// Canvas للصورة الثابتة
+const photoCanvas = document.createElement('canvas');
+const photoCtx = photoCanvas.getContext('2d', { willReadFrequently: true });
+photoCanvas.width = SAMPLE_SIZE;
+photoCanvas.height = SAMPLE_SIZE;
+let photoPixels = null;
+
+// Canvas للفيديو المتحرك
+const vidSampleCanvas = document.createElement('canvas');
+const vidSampleCtx = vidSampleCanvas.getContext('2d', { willReadFrequently: true });
+vidSampleCanvas.width = SAMPLE_SIZE;
+vidSampleCanvas.height = SAMPLE_SIZE;
+let vidPixels = null;
+let hasVideo = false;
+
+const videoEl = document.createElement('video');
+videoEl.playsInline = true;
+videoEl.loop = true;
+
+const GLYPHS = ['.', ':', '-', '=', '+', '*', '#', '%', '@'];
+
+function generateDefaultPortrait() {
+  photoCtx.fillStyle = '#0c0b14';
+  photoCtx.fillRect(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+
+  const cx = SAMPLE_SIZE * 0.52;
+  const cy = SAMPLE_SIZE * 0.62;
+  const rainbowColors = ['#ff2a4b', '#ff8c24', '#ffe135', '#34d399', '#38bdf8', '#818cf8'];
+  rainbowColors.forEach((c, idx) => {
+    photoCtx.beginPath();
+    photoCtx.arc(cx, cy, SAMPLE_SIZE * (0.48 - idx * 0.022), Math.PI, 0);
+    photoCtx.strokeStyle = c;
+    photoCtx.lineWidth = 7;
+    photoCtx.stroke();
+  });
+
+  photoCtx.fillStyle = '#e8a890';
+  photoCtx.beginPath();
+  photoCtx.ellipse(SAMPLE_SIZE * 0.42, SAMPLE_SIZE * 0.56, 38, 48, -0.1, 0, Math.PI * 2);
+  photoCtx.fill();
+
+  photoCtx.beginPath();
+  photoCtx.arc(SAMPLE_SIZE * 0.42, SAMPLE_SIZE * 0.44, 40, Math.PI * 1.05, Math.PI * 1.95);
+  photoCtx.lineWidth = 9;
+  photoCtx.strokeStyle = '#d91e2a';
+  photoCtx.stroke();
+
+  photoPixels = photoCtx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data;
+}
+
+function sampleVideoFrame() {
+  if (!hasVideo || videoEl.readyState < 2) return;
+  const vw = videoEl.videoWidth;
+  const vh = videoEl.videoHeight;
+  if (!vw || !vh) return;
+
+  const minSide = Math.min(vw, vh);
+  const sx = (vw - minSide) / 2;
+  const sy = (vh - minSide) / 2;
+  vidSampleCtx.clearRect(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+  vidSampleCtx.drawImage(videoEl, sx, sy, minSide, minSide, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+  vidPixels = vidSampleCtx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data;
+}
+
+// حساب معامل العزل (0 = مخفي، 1 = ظاهر بالكامل)
+function getIsolateFactor(r, g, b, lum) {
+  const mode = isolateModeSel.value;
+  const t = Number(threshSlider.value) / 100;
+
+  if (mode === 'mix') {
+    return 1.0;
+  }
+  if (mode === 'bright') {
+    // عزل المناطق المضيئة / الوجه
+    return lum >= t ? Math.min(1, 0.55 + (lum - t) * 1.8) : 0.06;
+  }
+  if (mode === 'dark') {
+    // عزل المناطق الداكنة / الظلال
+    return lum <= t ? Math.min(1, 0.55 + (t - lum) * 1.8) : 0.06;
+  }
+  if (mode === 'red') {
+    // عزل الألوان الحمراء / الدافئة (بحال الباندو وقوس قزح)
+    const redness = (r - Math.max(g, b)) / 255;
+    return redness >= (t - 0.35) * 0.6 ? 1.0 : 0.08;
+  }
+  return 1.0;
+}
+
+let width = 0, height = 0, dpr = 1;
+
+function drawScene() {
+  if (!photoPixels) return;
+
+  ctx.fillStyle = '#050508';
+  ctx.fillRect(0, 0, width, height);
+
+  const boxSize = Math.min(width * 0.92, height * 0.94);
+  const offsetX = (width - boxSize) * 0.5;
+  const offsetY = (height - boxSize) * 0.5;
+
+  const numLines = 92;
+  const slope = 0.44;
+  const stepY = 3.2;
+  const rows = Math.ceil(height / stepY) + 4;
+
+  ctx.font = 'bold 6.2px "Courier New", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const useVid = hasVideo && vidPixels && !videoEl.paused;
+
+  for (let i = -42; i < numLines + 42; i++) {
+    const baseLineX = (i / numLines) * (width * 1.25) - width * 0.25;
+
+    for (let r = 0; r < rows; r++) {
+      const y = r * stepY;
+      const rawX = baseLineX + y * slope;
+
+      const u = (rawX - offsetX) / boxSize;
+      const v = (y - offsetY) / boxSize;
+
+      let rCol = 68, gCol = 50, bCol = 118;
+      let lum = 0.25;
+      let alpha = 0.58;
+      let x = rawX;
+
+      if (u >= 0 && u < 1 && v >= 0 && v < 1) {
+        const px = Math.floor(u * (SAMPLE_SIZE - 1));
+        const py = Math.floor(v * (SAMPLE_SIZE - 1));
+        const idx = (py * SAMPLE_SIZE + px) * 4;
+
+        let pr = photoPixels[idx];
+        let pg = photoPixels[idx + 1];
+        let pb = photoPixels[idx + 2];
+
+        if (useVid) {
+          const vr = vidPixels[idx];
+          const vg = vidPixels[idx + 1];
+          const vb = vidPixels[idx + 2];
+          // ميكس بين الصورة والفيديو
+          rCol = pr * 0.45 + vr * 0.55;
+          gCol = pg * 0.45 + vg * 0.55;
+          bCol = pb * 0.45 + vb * 0.55;
+        } else if (hasVideo && vidPixels) {
+          rCol = pr * 0.5 + vidPixels[idx] * 0.5;
+          gCol = pg * 0.5 + vidPixels[idx + 1] * 0.5;
+          bCol = pb * 0.5 + vidPixels[idx + 2] * 0.5;
+        } else {
+          rCol = pr;
+          gCol = pg;
+          bCol = pb;
+        }
+
+        lum = (0.299 * rCol + 0.587 * gCol + 0.114 * bCol) / 255;
+        const iso = getIsolateFactor(rCol, gCol, bCol, lum);
+
+        const ridge = 0.5 + 0.5 * Math.sin(v * 95.0);
+        x += (lum - 0.44) * 11.0 + (ridge - 0.5) * 1.8;
+
+        const contrast = 1.16 + ridge * 0.12;
+        rCol = Math.min(255, Math.round(rCol * contrast));
+        gCol = Math.min(255, Math.round(gCol * contrast));
+        bCol = Math.min(255, Math.round(bCol * contrast));
+        alpha = (0.55 + lum * 0.45) * iso;
+      } else {
+        const edgeShade = 0.5 + 0.5 * Math.sin(i * 0.45 + y * 0.015);
+        rCol = Math.round(70 + edgeShade * 80);
+        gCol = Math.round(50 + edgeShade * 60);
+        bCol = Math.round(130 + edgeShade * 90);
+        lum = 0.25 + edgeShade * 0.3;
+        alpha = 0.42 + edgeShade * 0.3;
+      }
+
+      const glyphIdx = Math.min(
+        GLYPHS.length - 1,
+        Math.max(0, Math.floor(lum * GLYPHS.length))
+      );
+
+      ctx.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, ${Math.min(1, Math.max(0, alpha))})`;
+      ctx.fillText(GLYPHS[glyphIdx], x, y);
+    }
+  }
+}
+
+let rafId = null;
+let lastFpsTime = performance.now();
+let frameCounter = 0;
+
+function mainLoop(now) {
+  if (hasVideo && !videoEl.paused && !videoEl.ended) {
+    sampleVideoFrame();
+    frameCounter++;
+    if (now - lastFpsTime >= 500) {
+      fpsHud.textContent = `${Math.round((frameCounter * 1000) / (now - lastFpsTime))} fps`;
+      frameCounter = 0;
+      lastFpsTime = now;
+    }
+  }
+  drawScene();
+  rafId = requestAnimationFrame(mainLoop);
+}
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  width = rect.width;
+  height = rect.height;
+  canvas.width = Math.floor(width * dpr);
+  canvas.height = Math.floor(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawScene();
+}
+
+imgFileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      const minSide = Math.min(img.width, img.height);
+      const sx = (img.width - minSide) / 2;
+      const sy = (img.height - minSide) / 2;
+      photoCtx.clearRect(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+      photoCtx.drawImage(img, sx, sy, minSide, minSide, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+      photoPixels = photoCtx.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data;
+      statusText.textContent = `صورة: ${file.name}`;
+      drawScene();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+vidFileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  hasVideo = true;
+  videoEl.src = URL.createObjectURL(file);
+  vidPlayBtn.disabled = false;
+  modeHud.textContent = 'mix: photo + video';
+  statusText.textContent = `ميكس مع فيديو: ${file.name}`;
+
+  videoEl.addEventListener('loadeddata', () => {
+    sampleVideoFrame();
+    videoEl.play().then(() => {
+      vidPlayBtn.textContent = 'Pause Vid';
+    }).catch(() => {
+      vidPlayBtn.textContent = 'Play Vid';
+    });
+  }, { once: true });
+});
+
+vidPlayBtn.addEventListener('click', () => {
+  if (!hasVideo) return;
+  if (videoEl.paused) {
+    videoEl.play();
+    vidPlayBtn.textContent = 'Pause Vid';
+  } else {
+    videoEl.pause();
+    vidPlayBtn.textContent = 'Play Vid';
+    fpsHud.textContent = 'paused';
+  }
+});
+
+isolateModeSel.addEventListener('change', () => {
+  modeHud.textContent = isolateModeSel.options[isolateModeSel.selectedIndex].text.toLowerCase();
+  drawScene();
+});
+
+threshSlider.addEventListener('input', () => {
+  drawScene();
+});
+
+window.addEventListener('resize', resize);
+generateDefaultPortrait();
+resize();
+rafId = requestAnimationFrame(mainLoop);
+</script>
+</body>
+</html>
